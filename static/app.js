@@ -331,8 +331,14 @@
 
       case 'text':
         if (points.length >= 1 && el.text) {
-          ctx.font = `bold ${Math.max(16, el.width * 5)}px 'Inter', sans-serif`;
-          ctx.fillText(el.text, points[0].x, points[0].y);
+          const fontSize = Math.max(16, el.width * 5);
+          ctx.font = `bold ${fontSize}px 'Inter', sans-serif`;
+          ctx.textBaseline = 'top';
+          const lines = el.text.split('\n');
+          const lineHeight = fontSize * 1.25;
+          for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(lines[i], points[0].x, points[0].y + i * lineHeight);
+          }
         }
         break;
 
@@ -600,29 +606,108 @@
     };
   }
 
+  // In-Canvas Floating Text Editor state & functions
+  let activeTextEditor = null;
+
+  function spawnInlineTextEditor(x, y) {
+    if (activeTextEditor) {
+      commitInlineText();
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.className = 'canvas-inline-editor';
+    const fontSize = Math.max(16, currentWidth * 5);
+
+    textarea.style.left = `${x}px`;
+    textarea.style.top = `${y}px`;
+    textarea.style.color = currentColor;
+    textarea.style.fontSize = `${fontSize}px`;
+    textarea.style.lineHeight = '1.25';
+    textarea.style.fontFamily = "'Inter', sans-serif";
+    textarea.style.fontWeight = 'bold';
+    textarea.placeholder = 'Type text here... (Enter to finish)';
+
+    document.getElementById('canvasContainer').appendChild(textarea);
+    activeTextEditor = { textarea, x, y, color: currentColor, width: currentWidth };
+
+    function autoResize() {
+      textarea.style.height = 'auto';
+      textarea.style.width = 'auto';
+      textarea.style.height = `${Math.max(fontSize * 1.5, textarea.scrollHeight)}px`;
+      textarea.style.width = `${Math.max(140, textarea.scrollWidth + 14)}px`;
+    }
+
+    textarea.addEventListener('input', autoResize);
+
+    // Stop canvas pointer events from firing while clicking/typing inside textarea
+    textarea.addEventListener('pointerdown', (e) => e.stopPropagation());
+    textarea.addEventListener('mousedown', (e) => e.stopPropagation());
+
+    textarea.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        discardInlineText();
+        return;
+      }
+      // Enter without Shift commits the text
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        commitInlineText();
+      }
+    });
+
+    textarea.addEventListener('blur', () => {
+      setTimeout(commitInlineText, 120);
+    });
+
+    setTimeout(() => {
+      textarea.focus();
+      autoResize();
+    }, 20);
+  }
+
+  function commitInlineText() {
+    if (!activeTextEditor) return;
+    const { textarea, x, y, color, width } = activeTextEditor;
+    const textVal = textarea.value.trim();
+    textarea.remove();
+    activeTextEditor = null;
+
+    if (textVal) {
+      const newEl = {
+        id: crypto.randomUUID(),
+        tool: 'text',
+        points: [{ x, y }],
+        color: color,
+        width: width,
+        fill: null,
+        text: textVal,
+      };
+      elements.push(newEl);
+      renderMainCanvas();
+      sendWS({ type: 'add_element', element: newEl });
+    }
+  }
+
+  function discardInlineText() {
+    if (!activeTextEditor) return;
+    activeTextEditor.textarea.remove();
+    activeTextEditor = null;
+  }
+
   function handlePointerDown(e) {
     if (e.button !== 0) return; // Only left click
     isDrawing = true;
     startPoint = getCanvasCoords(e);
     currentStrokePoints = [{ x: startPoint.x, y: startPoint.y }];
 
+    if (activeTextEditor) {
+      commitInlineText();
+    }
+
     if (currentTool === 'text') {
       isDrawing = false;
-      const text = prompt('Enter text note:');
-      if (text && text.trim()) {
-        const newEl = {
-          id: crypto.randomUUID(),
-          tool: 'text',
-          points: [startPoint],
-          color: currentColor,
-          width: currentWidth,
-          fill: null,
-          text: text.trim(),
-        };
-        elements.push(newEl);
-        renderMainCanvas();
-        sendWS({ type: 'add_element', element: newEl });
-      }
+      spawnInlineTextEditor(startPoint.x, startPoint.y);
       return;
     }
 
@@ -722,6 +807,14 @@
         if (Math.hypot(p.x - x, p.y - y) <= threshold) {
           hit = true;
           break;
+        }
+      }
+
+      if (!hit && el.tool === 'text' && el.points[0]) {
+        const p = el.points[0];
+        const fontSize = Math.max(16, el.width * 5);
+        if (x >= p.x - 8 && x <= p.x + 280 && y >= p.y - 8 && y <= p.y + fontSize * 2.5) {
+          hit = true;
         }
       }
 
