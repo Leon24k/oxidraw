@@ -11,7 +11,7 @@ use tracing::{error, info};
 use uuid::Uuid;
 
 use crate::models::{ClientMessage, ServerMessage};
-use crate::room::AppState;
+use crate::room::{AppState, BroadcastMsg};
 
 /// Upgrades HTTP request to WebSocket connection for a given room ID
 pub async fn ws_handler(
@@ -22,9 +22,22 @@ pub async fn ws_handler(
     ws.on_upgrade(move |socket| handle_socket(socket, room_id, state))
 }
 
+/// Helper to serialize and fan out a ServerMessage using zero-copy Arc<str>
+/// with optional echo suppression for the sender.
+fn broadcast_msg(
+    tx: &tokio::sync::broadcast::Sender<BroadcastMsg>,
+    msg: &ServerMessage,
+    sender_id: Option<Arc<str>>,
+) {
+    if let Ok(json) = serde_json::to_string(msg) {
+        let payload: Arc<str> = json.into();
+        let _ = tx.send(BroadcastMsg { sender_id, payload });
+    }
+}
+
 /// Handles incoming and outgoing messages for a single WebSocket client
 async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
-    let client_id = Uuid::new_v4().to_string();
+    let client_id: Arc<str> = Uuid::new_v4().to_string().into();
     info!("Client {client_id} connected to room '{room_id}'");
 
     let room_arc = state.get_or_create_room(&room_id).await;
@@ -41,7 +54,7 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
     // 1. Send initial canvas synchronization to this new client
     let sync_msg = ServerMessage::RoomSync {
         room_id: room_id.clone(),
-        your_id: client_id.clone(),
+        your_id: client_id.to_string(),
         elements: initial_elements,
     };
     if let Ok(json) = serde_json::to_string(&sync_msg) {
@@ -52,9 +65,16 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
     }
 
     // 2. Spawn a task to forward broadcast messages to this client's WebSocket
+    let client_id_for_send = Arc::clone(&client_id);
     let mut send_task = tokio::spawn(async move {
-        while let Ok(msg_text) = rx.recv().await {
-            if ws_sender.send(Message::Text(msg_text.into())).await.is_err() {
+        while let Ok(msg) = rx.recv().await {
+            // Echo suppression: skip echoing back to the author of this message
+            if let Some(ref sender) = msg.sender_id {
+                if sender == &client_id_for_send {
+                    continue;
+                }
+            }
+            if ws_sender.send(Message::Text(msg.payload.as_ref().into())).await.is_err() {
                 break;
             }
         }
@@ -62,7 +82,7 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
 
     // 3. Receive and process messages from this client
     let tx_clone = tx.clone();
-    let client_id_clone = client_id.clone();
+    let client_id_clone = Arc::clone(&client_id);
     let room_arc_clone = Arc::clone(&room_arc);
 
     let mut recv_task = tokio::spawn(async move {
@@ -88,11 +108,9 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
                         let mut room = room_arc_clone.write().await;
                         room.add_element(element.clone());
                     }
-                    // Broadcast to all peers in the room
+                    // Broadcast to all peers with zero-copy and echo suppression
                     let outgoing = ServerMessage::ElementAdded { element };
-                    if let Ok(json) = serde_json::to_string(&outgoing) {
-                        let _ = tx_clone.send(json);
-                    }
+                    broadcast_msg(&tx_clone, &outgoing, Some(Arc::clone(&client_id_clone)));
                 }
                 ClientMessage::DeleteElement { id } => {
                     {
@@ -100,9 +118,7 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
                         room.delete_element(&id);
                     }
                     let outgoing = ServerMessage::ElementDeleted { id };
-                    if let Ok(json) = serde_json::to_string(&outgoing) {
-                        let _ = tx_clone.send(json);
-                    }
+                    broadcast_msg(&tx_clone, &outgoing, Some(Arc::clone(&client_id_clone)));
                 }
                 ClientMessage::ClearRoom => {
                     {
@@ -110,22 +126,18 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
                         room.clear();
                     }
                     let outgoing = ServerMessage::RoomCleared;
-                    if let Ok(json) = serde_json::to_string(&outgoing) {
-                        let _ = tx_clone.send(json);
-                    }
+                    broadcast_msg(&tx_clone, &outgoing, Some(Arc::clone(&client_id_clone)));
                 }
                 ClientMessage::CursorMove { x, y, name, color } => {
                     // Live cursor position is transient: broadcast immediately without persisting
                     let outgoing = ServerMessage::PeerCursor {
-                        id: client_id_clone.clone(),
+                        id: client_id_clone.to_string(),
                         name,
                         color,
                         x,
                         y,
                     };
-                    if let Ok(json) = serde_json::to_string(&outgoing) {
-                        let _ = tx_clone.send(json);
-                    }
+                    broadcast_msg(&tx_clone, &outgoing, Some(Arc::clone(&client_id_clone)));
                 }
                 ClientMessage::ImportElements { elements } => {
                     {
@@ -133,9 +145,7 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
                         room.replace_elements(elements.clone());
                     }
                     let outgoing = ServerMessage::ElementsReplaced { elements };
-                    if let Ok(json) = serde_json::to_string(&outgoing) {
-                        let _ = tx_clone.send(json);
-                    }
+                    broadcast_msg(&tx_clone, &outgoing, Some(Arc::clone(&client_id_clone)));
                 }
             }
         }
@@ -150,9 +160,7 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
     // Broadcast peer disconnect event so peers remove their remote cursor tag
     info!("Client {client_id} disconnected from room '{room_id}'");
     let disconnect_msg = ServerMessage::PeerDisconnected {
-        id: client_id.clone(),
+        id: client_id.to_string(),
     };
-    if let Ok(json) = serde_json::to_string(&disconnect_msg) {
-        let _ = tx.send(json);
-    }
+    broadcast_msg(&tx, &disconnect_msg, None);
 }
