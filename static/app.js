@@ -48,6 +48,10 @@
   const mainCtx = mainCanvas.getContext('2d');
   const previewCtx = previewCanvas.getContext('2d');
   const cursorsLayer = document.getElementById('cursorsLayer');
+  const reactionsLayer = document.getElementById('reactionsLayer');
+  const reactionToggleBtn = document.getElementById('reactionToggleBtn');
+  const emojiReactionBar = document.getElementById('emojiReactionBar');
+  const emojiReactionBtns = document.querySelectorAll('.emoji-reaction-btn');
 
   const roomNameDisplay = document.getElementById('roomNameDisplay');
   const statusDot = document.getElementById('statusDot');
@@ -182,6 +186,14 @@
       case 'peer_disconnected':
         removePeerCursor(msg.id);
         break;
+
+      case 'peer_emoji_reaction': {
+        const peer = remoteCursors.get(msg.id);
+        const name = peer ? peer.name : 'Collaborator';
+        const color = peer ? peer.color : '#6366f1';
+        spawnFloatingEmoji(msg.emoji, msg.x, msg.y, name, color);
+        break;
+      }
     }
   }
 
@@ -198,7 +210,7 @@
         <span class="peer-cursor-label" style="background-color: ${color};">${name}</span>
       `;
       cursorsLayer.appendChild(el);
-      cursor = { el, x, y };
+      cursor = { el, x, y, name, color };
       remoteCursors.set(id, cursor);
     }
     cursor.el.style.transform = `translate(${x}px, ${y}px)`;
@@ -212,9 +224,15 @@
     }
   }
 
-  // Throttle cursor movements to avoid flooding WebSocket
+  // Track mouse coordinates for live cursor & emoji bursts
+  let currentMouseX = window.innerWidth / 2;
+  let currentMouseY = window.innerHeight / 2;
   let lastCursorSend = 0;
+
   window.addEventListener('mousemove', (e) => {
+    currentMouseX = e.clientX;
+    currentMouseY = e.clientY;
+
     const now = performance.now();
     if (now - lastCursorSend > 35) {
       sendWS({
@@ -1036,6 +1054,103 @@
       setTimeout(() => toast.remove(), 300);
     }, 2800);
   }
+
+  // 9. Floating Emoji Reactions System
+  const REACTION_EMOJIS = ['❤️', '🔥', '👍', '🎉', '🚀', '😂', '💡', '💩'];
+
+  function spawnFloatingEmoji(emoji, x, y, senderName = null, senderColor = null) {
+    if (!reactionsLayer) return;
+
+    const el = document.createElement('div');
+    el.className = 'floating-emoji';
+
+    // Random natural trajectory drift and rotation
+    const randX = (Math.random() * 80 - 40) + 'px';
+    const randRot = (Math.random() * 36 - 18) + 'deg';
+    el.style.setProperty('--rand-x', randX);
+    el.style.setProperty('--rand-rot', randRot);
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+
+    let html = `<span class="emoji-symbol">${emoji}</span>`;
+    if (senderName) {
+      html += `<span class="emoji-sender" style="background-color: ${senderColor || '#6366f1'}">${senderName}</span>`;
+    }
+    el.innerHTML = html;
+
+    reactionsLayer.appendChild(el);
+
+    // Auto cleanup DOM node after animation finishes (2000ms)
+    setTimeout(() => {
+      el.remove();
+    }, 2000);
+  }
+
+  function triggerEmojiReaction(emoji) {
+    const x = currentMouseX;
+    const y = currentMouseY;
+
+    // 1. Instant local burst for the user (zero network lag)
+    spawnFloatingEmoji(emoji, x, y);
+
+    // 2. Broadcast to room collaborators
+    sendWS({
+      type: 'emoji_reaction',
+      emoji: emoji,
+      x: x,
+      y: y,
+    });
+  }
+
+  // Click listeners for reaction dock buttons
+  if (emojiReactionBtns) {
+    emojiReactionBtns.forEach((btn, index) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const emoji = btn.dataset.emoji || REACTION_EMOJIS[index];
+        triggerEmojiReaction(emoji);
+      });
+    });
+  }
+
+  // Toggle reaction dock visibility
+  if (reactionToggleBtn && emojiReactionBar) {
+    reactionToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      emojiReactionBar.classList.toggle('hidden');
+    });
+  }
+
+  // Keyboard Shortcuts for Emoji Reactions (1-8) & Quick Toggle
+  window.addEventListener('keydown', (e) => {
+    // Avoid triggering shortcuts while typing inside text inputs, textareas, or canvas inline editor
+    if (
+      document.activeElement &&
+      (document.activeElement.tagName === 'INPUT' ||
+        document.activeElement.tagName === 'TEXTAREA' ||
+        document.activeElement.isContentEditable ||
+        document.activeElement.classList.contains('canvas-inline-editor'))
+    ) {
+      return;
+    }
+
+    // Number keys 1-8 trigger corresponding emoji reaction
+    const num = parseInt(e.key, 10);
+    if (num >= 1 && num <= 8) {
+      const emoji = REACTION_EMOJIS[num - 1];
+      if (emoji) {
+        triggerEmojiReaction(emoji);
+      }
+      return;
+    }
+
+    // Key 'R' toggles the reaction bar
+    if (e.key === 'r' || e.key === 'R') {
+      if (emojiReactionBar) {
+        emojiReactionBar.classList.toggle('hidden');
+      }
+    }
+  });
 
   // 10. Initialization
   resizeCanvases();
