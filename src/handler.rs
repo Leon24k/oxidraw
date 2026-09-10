@@ -147,6 +147,16 @@ async fn handle_socket(socket: WebSocket, room_id: String, state: AppState) {
                     let outgoing = ServerMessage::ElementsReplaced { elements };
                     broadcast_msg(&tx_clone, &outgoing, Some(Arc::clone(&client_id_clone)));
                 }
+                ClientMessage::EmojiReaction { emoji, x, y } => {
+                    // Ephemeral floating reaction: broadcast to peers without persisting
+                    let outgoing = ServerMessage::PeerEmojiReaction {
+                        id: client_id_clone.to_string(),
+                        emoji,
+                        x,
+                        y,
+                    };
+                    broadcast_msg(&tx_clone, &outgoing, Some(Arc::clone(&client_id_clone)));
+                }
             }
         }
     });
