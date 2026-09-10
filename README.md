@@ -12,8 +12,9 @@ Oxidraw is an open-source collaborative whiteboard and diagramming tool built wi
 
 ## ✨ Features
 
-- ⚡ **Native Rust Backend**: Ultra-low memory footprint (<25 MB) and sub-millisecond message delivery via Tokio broadcast channels.
+- ⚡ **Native Rust Backend**: Ultra-low memory footprint (<25 MB), sub-millisecond delivery via zero-copy `Arc<str>` Tokio broadcast channels with automatic client echo suppression.
 - 🔗 **Multi-Room Collaboration**: Instant collaboration rooms via URL hashes (e.g. `/#room=design-sprint`). Share links with a single click.
+- 🎉 **Multiplayer Floating Emoji Reactions**: Express yourself during live design sessions with interactive reactions (❤️, 🔥, 👍, 🎉, 🚀, 😂, 💡, 💩) with floating drift physics, name tags, and hotkeys (keys `1`–`8`).
 - 🛢️ **Design & Diagram Stencil Library**:
   - **Database**: Cylindrical SQL / storage data layer components.
   - **UI Card**: Component and window mockups with header title bars and control dots.
