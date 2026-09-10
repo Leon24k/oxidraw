@@ -136,7 +136,23 @@
         <path d="m5 11 9 9"/>
       </svg>
     </button>
+    <div class="dock-divider"></div>
+    <button class="tool-btn" id="reactionToggleBtn" title="Emoji Reactions Dock (press 1-8 to react)">
+      <span class="reaction-icon">✨</span>
+    </button>
   </nav>
+
+  <!-- Floating Emoji Reaction Bar -->
+  <div class="emoji-reaction-bar" id="emojiReactionBar">
+    <button class="emoji-reaction-btn" data-emoji="❤️" title="Love (1)">❤️</button>
+    <button class="emoji-reaction-btn" data-emoji="🔥" title="Fire (2)">🔥</button>
+    <button class="emoji-reaction-btn" data-emoji="👍" title="Thumbs Up (3)">👍</button>
+    <button class="emoji-reaction-btn" data-emoji="🎉" title="Celebrate (4)">🎉</button>
+    <button class="emoji-reaction-btn" data-emoji="🚀" title="Rocket (5)">🚀</button>
+    <button class="emoji-reaction-btn" data-emoji="😂" title="Laugh (6)">😂</button>
+    <button class="emoji-reaction-btn" data-emoji="💡" title="Idea (7)">💡</button>
+    <button class="emoji-reaction-btn" data-emoji="💩" title="Poop (8)">💩</button>
+  </div>
 
   <!-- Left Properties Floating Palette -->
   <aside class="property-panel" id="propertyPanel">
@@ -253,6 +269,8 @@
     <canvas id="previewCanvas"></canvas>
     <!-- Multiplayer Live Cursors Overlay Container -->
     <div class="cursors-layer" id="cursorsLayer"></div>
+    <!-- Floating Emoji Reactions Overlay Container -->
+    <div class="reactions-layer" id="reactionsLayer"></div>
   </main>
 
   <!-- Bottom Helper Bar / Zoom Status -->
