@@ -61,6 +61,12 @@ pub enum ClientMessage {
     },
     /// Bulk import elements (when a user imports a saved file)
     ImportElements { elements: Vec<DrawElement> },
+    /// Trigger an ephemeral floating emoji reaction
+    EmojiReaction {
+        emoji: String,
+        x: f64,
+        y: f64,
+    },
 }
 
 /// Outbound messages broadcast to browser clients
@@ -91,4 +97,11 @@ pub enum ServerMessage {
     PeerDisconnected { id: String },
     /// Broadcast when a file is imported and elements are replaced
     ElementsReplaced { elements: Vec<DrawElement> },
+    /// Broadcast when a peer sends an ephemeral floating emoji reaction
+    PeerEmojiReaction {
+        id: String,
+        emoji: String,
+        x: f64,
+        y: f64,
+    },
 }
