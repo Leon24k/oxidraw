@@ -35,6 +35,16 @@
   let currentWidth = 4;
   let currentFill = 'none';
 
+  // Camera & Infinite Canvas Viewport State
+  const camera = {
+    x: 0,        // Pan offset X (in screen px)
+    y: 0,        // Pan offset Y (in screen px)
+    zoom: 1.0,   // Zoom scale factor (0.1 to 5.0)
+  };
+  let isPanning = false;
+  let panStartPoint = { x: 0, y: 0 };
+  let isSpacePressed = false;
+
   let isDrawing = false;
   let startPoint = { x: 0, y: 0 };
   let currentStrokePoints = [];
@@ -43,6 +53,7 @@
   const remoteCursors = new Map();
 
   // 2. DOM Elements
+  const canvasContainer = document.getElementById('canvasContainer');
   const mainCanvas = document.getElementById('mainCanvas');
   const previewCanvas = document.getElementById('previewCanvas');
   const mainCtx = mainCanvas.getContext('2d');
@@ -55,6 +66,10 @@
 
   const undoBtn = document.getElementById('undoBtn');
   const redoBtn = document.getElementById('redoBtn');
+  const zoomControls = document.getElementById('zoomControls');
+  const zoomResetBtn = document.getElementById('zoomResetBtn');
+  const zoomInBtn = document.getElementById('zoomInBtn');
+  const zoomOutBtn = document.getElementById('zoomOutBtn');
   const roomNameDisplay = document.getElementById('roomNameDisplay');
   const statusDot = document.getElementById('statusDot');
   const shareBtn = document.getElementById('shareBtn');
@@ -617,13 +632,26 @@
     }
   }
 
-  // 7. Interaction & Drawing Events
+  // 7. Coordinate Transformations & Viewport Navigation
+  function screenToWorld(screenX, screenY) {
+    return {
+      x: (screenX - camera.x) / camera.zoom,
+      y: (screenY - camera.y) / camera.zoom,
+    };
+  }
+
+  function worldToScreen(worldX, worldY) {
+    return {
+      x: worldX * camera.zoom + camera.x,
+      y: worldY * camera.zoom + camera.y,
+    };
+  }
+
   function getCanvasCoords(e) {
     const rect = mainCanvas.getBoundingClientRect();
-    return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    };
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    return screenToWorld(screenX, screenY);
   }
 
   // In-Canvas Floating Text Editor state & functions
@@ -637,17 +665,18 @@
     const textarea = document.createElement('textarea');
     textarea.className = 'canvas-inline-editor';
     const fontSize = Math.max(16, currentWidth * 5);
+    const screenPos = worldToScreen(x, y);
 
-    textarea.style.left = `${x}px`;
-    textarea.style.top = `${y}px`;
+    textarea.style.left = `${screenPos.x}px`;
+    textarea.style.top = `${screenPos.y}px`;
     textarea.style.color = currentColor;
-    textarea.style.fontSize = `${fontSize}px`;
+    textarea.style.fontSize = `${fontSize * camera.zoom}px`;
     textarea.style.lineHeight = '1.25';
     textarea.style.fontFamily = "'Inter', sans-serif";
     textarea.style.fontWeight = 'bold';
     textarea.placeholder = 'Type text here... (Enter to finish)';
 
-    document.getElementById('canvasContainer').appendChild(textarea);
+    canvasContainer.appendChild(textarea);
     activeTextEditor = { textarea, x, y, color: currentColor, width: currentWidth };
 
     function autoResize() {
