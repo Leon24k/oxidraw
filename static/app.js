@@ -208,14 +208,15 @@
         const peer = remoteCursors.get(msg.id);
         const name = peer ? peer.name : 'Collaborator';
         const color = peer ? peer.color : '#6366f1';
-        spawnFloatingEmoji(msg.emoji, msg.x, msg.y, name, color);
+        const screenPos = worldToScreen(msg.x, msg.y);
+        spawnFloatingEmoji(msg.emoji, screenPos.x, screenPos.y, name, color);
         break;
       }
     }
   }
 
-  // 5. Remote Cursors Management
-  function updatePeerCursor(id, name, color, x, y) {
+  // 5. Remote Cursors Management with World Coordinates
+  function updatePeerCursor(id, name, color, worldX, worldY) {
     let cursor = remoteCursors.get(id);
     if (!cursor) {
       const el = document.createElement('div');
@@ -227,10 +228,20 @@
         <span class="peer-cursor-label" style="background-color: ${color};">${name}</span>
       `;
       cursorsLayer.appendChild(el);
-      cursor = { el, x, y, name, color };
+      cursor = { el, worldX, worldY, name, color };
       remoteCursors.set(id, cursor);
     }
-    cursor.el.style.transform = `translate(${x}px, ${y}px)`;
+    cursor.worldX = worldX;
+    cursor.worldY = worldY;
+    const screenPos = worldToScreen(worldX, worldY);
+    cursor.el.style.transform = `translate(${screenPos.x}px, ${screenPos.y}px)`;
+  }
+
+  function updateRemoteCursorsScreenPositions() {
+    remoteCursors.forEach(cursor => {
+      const screenPos = worldToScreen(cursor.worldX, cursor.worldY);
+      cursor.el.style.transform = `translate(${screenPos.x}px, ${screenPos.y}px)`;
+    });
   }
 
   function removePeerCursor(id) {
@@ -252,10 +263,11 @@
 
     const now = performance.now();
     if (now - lastCursorSend > 35) {
+      const world = screenToWorld(e.clientX, e.clientY);
       sendWS({
         type: 'cursor_move',
-        x: e.clientX,
-        y: e.clientY,
+        x: world.x,
+        y: world.y,
         name: myName,
         color: myColor,
       });
@@ -656,6 +668,7 @@
 
     updateGridStyle();
     updateZoomUI();
+    updateRemoteCursorsScreenPositions();
   }
 
   // 7. Coordinate Transformations & Viewport Navigation
@@ -772,7 +785,16 @@
   }
 
   function handlePointerDown(e) {
-    if (e.button !== 0) return; // Only left click
+    // Panning mode if Space key is held or middle mouse button is pressed
+    if (isSpacePressed || e.button === 1) {
+      isPanning = true;
+      panStartPoint = { x: e.clientX, y: e.clientY };
+      document.body.classList.add('panning-active');
+      e.preventDefault();
+      return;
+    }
+
+    if (e.button !== 0) return; // Only left click for drawing
     isDrawing = true;
     startPoint = getCanvasCoords(e);
     currentStrokePoints = [{ x: startPoint.x, y: startPoint.y }];
@@ -793,6 +815,16 @@
   }
 
   function handlePointerMove(e) {
+    if (isPanning) {
+      const dx = e.clientX - panStartPoint.x;
+      const dy = e.clientY - panStartPoint.y;
+      camera.x += dx;
+      camera.y += dy;
+      panStartPoint = { x: e.clientX, y: e.clientY };
+      renderMainCanvas();
+      return;
+    }
+
     if (!isDrawing) return;
     const pt = getCanvasCoords(e);
 
@@ -837,6 +869,12 @@
   }
 
   function handlePointerUp(e) {
+    if (isPanning) {
+      isPanning = false;
+      document.body.classList.remove('panning-active');
+      return;
+    }
+
     if (!isDrawing) return;
     isDrawing = false;
     const dpr = window.devicePixelRatio || 1;
@@ -1245,18 +1283,16 @@
   }
 
   function triggerEmojiReaction(emoji) {
-    const x = currentMouseX;
-    const y = currentMouseY;
+    // 1. Instant local burst for the user at current screen coordinates
+    spawnFloatingEmoji(emoji, currentMouseX, currentMouseY);
 
-    // 1. Instant local burst for the user (zero network lag)
-    spawnFloatingEmoji(emoji, x, y);
-
-    // 2. Broadcast to room collaborators
+    // 2. Broadcast in world coordinates to room collaborators
+    const world = screenToWorld(currentMouseX, currentMouseY);
     sendWS({
       type: 'emoji_reaction',
       emoji: emoji,
-      x: x,
-      y: y,
+      x: world.x,
+      y: world.y,
     });
   }
 
@@ -1279,7 +1315,66 @@
     });
   }
 
-  // Keyboard Shortcuts for Undo, Redo, Emoji Reactions (1-8) & Quick Toggle
+  // Zoom Controls Widget button listeners
+  if (zoomInBtn) {
+    zoomInBtn.addEventListener('click', () => {
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const newZoom = Math.min(camera.zoom * 1.25, 5.0);
+      const wx = (cx - camera.x) / camera.zoom;
+      const wy = (cy - camera.y) / camera.zoom;
+      camera.x = cx - wx * newZoom;
+      camera.y = cy - wy * newZoom;
+      camera.zoom = newZoom;
+      renderMainCanvas();
+    });
+  }
+
+  if (zoomOutBtn) {
+    zoomOutBtn.addEventListener('click', () => {
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const newZoom = Math.max(camera.zoom * 0.8, 0.1);
+      const wx = (cx - camera.x) / camera.zoom;
+      const wy = (cy - camera.y) / camera.zoom;
+      camera.x = cx - wx * newZoom;
+      camera.y = cy - wy * newZoom;
+      camera.zoom = newZoom;
+      renderMainCanvas();
+    });
+  }
+
+  if (zoomResetBtn) {
+    zoomResetBtn.addEventListener('click', () => {
+      camera.x = 0;
+      camera.y = 0;
+      camera.zoom = 1.0;
+      renderMainCanvas();
+    });
+  }
+
+  // Mouse Wheel Zoom centered on cursor
+  window.addEventListener('wheel', (e) => {
+    e.preventDefault();
+
+    const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+    const newZoom = Math.min(Math.max(camera.zoom * zoomFactor, 0.1), 5.0);
+
+    if (newZoom === camera.zoom) return;
+
+    const mouseScreenX = e.clientX;
+    const mouseScreenY = e.clientY;
+    const mouseWorldX = (mouseScreenX - camera.x) / camera.zoom;
+    const mouseWorldY = (mouseScreenY - camera.y) / camera.zoom;
+
+    camera.x = mouseScreenX - mouseWorldX * newZoom;
+    camera.y = mouseScreenY - mouseWorldY * newZoom;
+    camera.zoom = newZoom;
+
+    renderMainCanvas();
+  }, { passive: false });
+
+  // Keyboard Shortcuts for Undo, Redo, Space Panning, Emoji Reactions & Toggle
   window.addEventListener('keydown', (e) => {
     // Avoid triggering shortcuts while typing inside text inputs, textareas, or canvas inline editor
     if (
@@ -1289,6 +1384,14 @@
         document.activeElement.isContentEditable ||
         document.activeElement.classList.contains('canvas-inline-editor'))
     ) {
+      return;
+    }
+
+    // Space key: activate panning cursor mode
+    if (e.code === 'Space' && !isSpacePressed) {
+      isSpacePressed = true;
+      document.body.classList.add('panning');
+      e.preventDefault();
       return;
     }
 
@@ -1324,6 +1427,14 @@
       if (emojiReactionBar) {
         emojiReactionBar.classList.toggle('hidden');
       }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      isSpacePressed = false;
+      isPanning = false;
+      document.body.classList.remove('panning', 'panning-active');
     }
   });
 
