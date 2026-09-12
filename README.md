@@ -14,6 +14,8 @@ Oxidraw is an open-source collaborative whiteboard and diagramming tool built wi
 
 - ⚡ **Native Rust Backend**: Ultra-low memory footprint (<25 MB), sub-millisecond delivery via zero-copy `Arc<str>` Tokio broadcast channels with automatic client echo suppression.
 - 🔗 **Multi-Room Collaboration**: Instant collaboration rooms via URL hashes (e.g. `/#room=design-sprint`). Share links with a single click.
+- 🖐️ **Infinite Canvas Navigation**: Pan freely in any direction (`Space + Drag` or middle mouse click) and zoom smoothly from 10% to 500% (`Mouse Wheel` or bottom dock controls) with dynamic hardware-accelerated dot grid scaling.
+- ↩️ **Full Undo & Redo History**: Seamlessly undo (`Ctrl+Z` / `Cmd+Z`) and redo (`Ctrl+Y` / `Ctrl+Shift+Z`) strokes, shapes, erasures, and room clears, automatically synchronized with peers.
 - 🎉 **Multiplayer Floating Emoji Reactions**: Express yourself during live design sessions with interactive reactions (❤️, 🔥, 👍, 🎉, 🚀, 😂, 💡, 💩) with floating drift physics, name tags, and hotkeys (keys `1`–`8`).
 - 🛢️ **Design & Diagram Stencil Library**:
   - **Database**: Cylindrical SQL / storage data layer components.
@@ -28,7 +30,7 @@ Oxidraw is an open-source collaborative whiteboard and diagramming tool built wi
 - 💾 **Save, Import & Export**:
   - **JSON (`.oxidraw`)**: Save and restore full vector canvas state anytime.
   - **PNG Image**: One-click high-resolution canvas snapshot download.
-- 👥 **Multiplayer Live Cursors**: See peer cursors tracking smoothly across the canvas with customized color tags and avatar names.
+- 👥 **Multiplayer Live Cursors**: See peer cursors tracking smoothly across the canvas in world space with customized color tags and avatar names.
 
 ---
 
