@@ -52,6 +52,22 @@
         <span>Share Link</span>
       </button>
 
+      <!-- History Undo / Redo Actions -->
+      <div class="history-actions">
+        <button class="btn btn-secondary btn-icon" id="undoBtn" title="Undo (Ctrl+Z)" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 7v6h6"></path>
+            <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
+          </svg>
+        </button>
+        <button class="btn btn-secondary btn-icon" id="redoBtn" title="Redo (Ctrl+Y or Ctrl+Shift+Z)" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 7v6h-6"></path>
+            <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"></path>
+          </svg>
+        </button>
+      </div>
+
       <label class="btn btn-secondary" for="importFileInput" title="Import .oxidraw or .json file">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -279,7 +295,19 @@
       <span class="user-color-indicator" id="myColorDot"></span>
       <span id="myNameLabel">You</span>
     </div>
-    <div class="hint-text">💡 Tip: Share the room link to draw together in real-time</div>
+
+    <!-- Zoom & Navigation Controls -->
+    <div class="zoom-controls" id="zoomControls">
+      <button class="zoom-btn" id="zoomOutBtn" title="Zoom Out (Ctrl+Minus or Wheel)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      </button>
+      <button class="zoom-level-btn" id="zoomResetBtn" title="Reset Zoom to 100% (Shift+1)">100%</button>
+      <button class="zoom-btn" id="zoomInBtn" title="Zoom In (Ctrl+Plus or Wheel)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      </button>
+    </div>
+
+    <div class="hint-text">💡 Tip: Hold <b>Space</b> to pan • <b>Wheel</b> to zoom</div>
   </footer>
 
   <!-- Notification Toast Container -->

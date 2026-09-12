@@ -782,3 +782,83 @@ canvas {
   75% { opacity: 0.9; }
   100% { opacity: 0; transform: translateY(-10px); }
 }
+
+/* History Actions (Undo / Redo) */
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-icon {
+  padding: 8px 10px;
+}
+
+.btn-icon:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Zoom Controls Widget */
+.zoom-controls {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  background: var(--bg-surface-elevated);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  padding: 3px 6px;
+  box-shadow: var(--shadow-dock);
+  gap: 2px;
+}
+
+.zoom-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.zoom-btn:hover {
+  background: var(--bg-hover);
+}
+
+.zoom-level-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s ease;
+  min-width: 48px;
+  text-align: center;
+}
+
+.zoom-level-btn:hover {
+  background: var(--bg-hover);
+}
+
+/* Panning & Infinite Canvas cursor modes */
+body.panning,
+body.panning canvas {
+  cursor: grab !important;
+}
+
+body.panning-active,
+body.panning-active canvas {
+  cursor: grabbing !important;
+}
