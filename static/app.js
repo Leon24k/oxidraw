@@ -53,6 +53,8 @@
   const emojiReactionBar = document.getElementById('emojiReactionBar');
   const emojiReactionBtns = document.querySelectorAll('.emoji-reaction-btn');
 
+  const undoBtn = document.getElementById('undoBtn');
+  const redoBtn = document.getElementById('redoBtn');
   const roomNameDisplay = document.getElementById('roomNameDisplay');
   const statusDot = document.getElementById('statusDot');
   const shareBtn = document.getElementById('shareBtn');
@@ -704,6 +706,7 @@
       elements.push(newEl);
       renderMainCanvas();
       sendWS({ type: 'add_element', element: newEl });
+      pushUndoAction({ type: 'add', element: newEl });
     }
   }
 
@@ -810,6 +813,7 @@
       type: 'add_element',
       element: newElement,
     });
+    pushUndoAction({ type: 'add', element: newElement });
   }
 
   // Eraser collision check
@@ -837,19 +841,105 @@
       }
 
       if (hit) {
-        toDelete.push(el.id);
+        toDelete.push(el);
         break; // Delete top element first
       }
     }
 
     if (toDelete.length > 0) {
-      for (const id of toDelete) {
-        elements = elements.filter(e => e.id !== id);
-        sendWS({ type: 'delete_element', id });
+      for (const el of toDelete) {
+        pushUndoAction({ type: 'delete', element: el });
+        elements = elements.filter(e => e.id !== el.id);
+        sendWS({ type: 'delete_element', id: el.id });
       }
       renderMainCanvas();
     }
   }
+
+  // --- 7. Undo & Redo History System ---
+  let undoStack = [];
+  let redoStack = [];
+  const MAX_HISTORY = 100;
+
+  function updateHistoryButtons() {
+    if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+    if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+  }
+
+  function pushUndoAction(action) {
+    undoStack.push(action);
+    if (undoStack.length > MAX_HISTORY) {
+      undoStack.shift();
+    }
+    redoStack = []; // Reset redo stack on new modification
+    updateHistoryButtons();
+  }
+
+  function undo() {
+    if (undoStack.length === 0) return;
+    const action = undoStack.pop();
+
+    if (action.type === 'add') {
+      const el = action.element;
+      elements = elements.filter(e => e.id !== el.id);
+      renderMainCanvas();
+      sendWS({ type: 'delete_element', id: el.id });
+      redoStack.push(action);
+      showToast('Undo: removed element');
+    } else if (action.type === 'delete') {
+      const el = action.element;
+      if (!elements.some(e => e.id === el.id)) {
+        elements.push(el);
+      }
+      renderMainCanvas();
+      sendWS({ type: 'add_element', element: el });
+      redoStack.push(action);
+      showToast('Undo: restored element');
+    } else if (action.type === 'clear') {
+      elements = action.elements.slice();
+      renderMainCanvas();
+      sendWS({ type: 'import_elements', elements });
+      redoStack.push(action);
+      showToast('Undo: restored canvas');
+    }
+
+    updateHistoryButtons();
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return;
+    const action = redoStack.pop();
+
+    if (action.type === 'add') {
+      const el = action.element;
+      if (!elements.some(e => e.id === el.id)) {
+        elements.push(el);
+      }
+      renderMainCanvas();
+      sendWS({ type: 'add_element', element: el });
+      undoStack.push(action);
+      showToast('Redo: re-added element');
+    } else if (action.type === 'delete') {
+      const el = action.element;
+      elements = elements.filter(e => e.id !== el.id);
+      renderMainCanvas();
+      sendWS({ type: 'delete_element', id: el.id });
+      undoStack.push(action);
+      showToast('Redo: removed element');
+    } else if (action.type === 'clear') {
+      const prev = elements.slice();
+      elements = [];
+      renderMainCanvas();
+      sendWS({ type: 'clear_room' });
+      undoStack.push({ type: 'clear', elements: prev });
+      showToast('Redo: cleared canvas');
+    }
+
+    updateHistoryButtons();
+  }
+
+  if (undoBtn) undoBtn.addEventListener('click', undo);
+  if (redoBtn) redoBtn.addEventListener('click', redo);
 
   // Attach pointer listeners to mainCanvas
   mainCanvas.addEventListener('pointerdown', handlePointerDown);
@@ -1035,9 +1125,11 @@
   // Clear Canvas
   clearBtn.addEventListener('click', () => {
     if (confirm('Are you sure you want to clear the canvas for everyone in this room?')) {
+      const prev = elements.slice();
       elements = [];
       renderMainCanvas();
       sendWS({ type: 'clear_room' });
+      pushUndoAction({ type: 'clear', elements: prev });
       showToast('Canvas cleared');
     }
   });
@@ -1121,7 +1213,7 @@
     });
   }
 
-  // Keyboard Shortcuts for Emoji Reactions (1-8) & Quick Toggle
+  // Keyboard Shortcuts for Undo, Redo, Emoji Reactions (1-8) & Quick Toggle
   window.addEventListener('keydown', (e) => {
     // Avoid triggering shortcuts while typing inside text inputs, textareas, or canvas inline editor
     if (
@@ -1131,6 +1223,23 @@
         document.activeElement.isContentEditable ||
         document.activeElement.classList.contains('canvas-inline-editor'))
     ) {
+      return;
+    }
+
+    // Undo: Ctrl+Z or Cmd+Z (without Shift)
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
+      e.preventDefault();
+      undo();
+      return;
+    }
+
+    // Redo: Ctrl+Y, Cmd+Y, or Ctrl+Shift+Z, Cmd+Shift+Z
+    if (
+      ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) ||
+      ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z') && e.shiftKey)
+    ) {
+      e.preventDefault();
+      redo();
       return;
     }
 
