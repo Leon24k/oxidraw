@@ -625,11 +625,37 @@
     ctx.restore();
   }
 
+  function updateGridStyle() {
+    if (!canvasContainer) return;
+    const baseGrid = 24;
+    const currentGrid = baseGrid * camera.zoom;
+    canvasContainer.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
+    canvasContainer.style.backgroundSize = `${currentGrid}px ${currentGrid}px`;
+  }
+
+  function updateZoomUI() {
+    if (zoomResetBtn) {
+      zoomResetBtn.textContent = `${Math.round(camera.zoom * 100)}%`;
+    }
+  }
+
   function renderMainCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    mainCtx.save();
+    mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     mainCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    // Apply Camera Transform
+    mainCtx.translate(camera.x, camera.y);
+    mainCtx.scale(camera.zoom, camera.zoom);
+
     for (const el of elements) {
       drawSingleElement(mainCtx, el);
     }
+    mainCtx.restore();
+
+    updateGridStyle();
+    updateZoomUI();
   }
 
   // 7. Coordinate Transformations & Viewport Navigation
@@ -775,8 +801,14 @@
       return;
     }
 
-    // Clear transient preview canvas
+    // Clear & transform transient preview canvas
+    const dpr = window.devicePixelRatio || 1;
+    previewCtx.save();
+    previewCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     previewCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    previewCtx.translate(camera.x, camera.y);
+    previewCtx.scale(camera.zoom, camera.zoom);
 
     if (currentTool === 'pen') {
       currentStrokePoints.push(pt);
@@ -790,7 +822,7 @@
       };
       drawSingleElement(previewCtx, tempElement);
     } else {
-      // Shape tools: line, arrow, rectangle, ellipse
+      // Shape tools: line, arrow, rectangle, ellipse, stencils
       const tempElement = {
         id: 'preview',
         tool: currentTool,
@@ -801,12 +833,17 @@
       };
       drawSingleElement(previewCtx, tempElement);
     }
+    previewCtx.restore();
   }
 
   function handlePointerUp(e) {
     if (!isDrawing) return;
     isDrawing = false;
+    const dpr = window.devicePixelRatio || 1;
+    previewCtx.save();
+    previewCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     previewCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    previewCtx.restore();
 
     if (currentTool === 'eraser') return;
 
